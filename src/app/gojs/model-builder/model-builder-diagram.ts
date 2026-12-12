@@ -1,4 +1,5 @@
 import * as go from 'gojs';
+import { detailFont, diagramPadding, isTest, tagFont } from './diagram-style';
 import { installHydraulicPidTemplates } from './hydraulic-pid-symbols';
 import { installValidatedHydraulicTemplates } from './validated-hydraulic-symbols';
 import { installApprovedPidSymbols } from './approved-pid-symbols';
@@ -265,7 +266,7 @@ export function createModelBuilderDiagram(
     maxScale: 4,
     initialAutoScale: go.AutoScale.Uniform,
     initialContentAlignment: go.Spot.Center,
-    padding: 34,
+    padding: diagramPadding,
     grid: $(go.Panel, 'Grid',
       { gridCellSize: new go.Size(10, 10), visible: true },
       $(go.Shape, 'LineH', { stroke: '#edf2f7', strokeWidth: 0.8 }),
@@ -322,13 +323,13 @@ export function createModelBuilderDiagram(
     }),
     $(go.Panel, 'Vertical', { margin: 8 },
       $(go.TextBlock, {
-        font: '600 11px Inter, sans-serif',
+        font: tagFont,
         stroke: '#172033',
         editable: true,
         maxSize: new go.Size(150, NaN)
       }, new go.Binding('text', 'name').makeTwoWay()),
       $(go.TextBlock, {
-        font: '9px Inter, sans-serif',
+        font: detailFont,
         stroke: '#64748b',
         margin: new go.Margin(3, 0, 0, 0)
       }, new go.Binding('text', 'type'))
@@ -338,7 +339,6 @@ export function createModelBuilderDiagram(
   const engineeringLine = domain === 'hydraulic' || domain === 'electrical' || domain === 'hvac';
   const linkStroke = domain === 'hvac' ? '#0891b2' : '#1647ff';
   const baseLinkWidth = domain === 'hydraulic' ? 2.2 : engineeringLine ? 1.7 : 1.6;
-  const isTest = (data: go.ObjectData) => data['pidClass'] === 'test' || data['relation'] === 'TEST';
   const isInstrument = (data: go.ObjectData) => data['pidClass'] === 'instrument' || data['relation'] === 'SUPPORT';
   const strokeFor = (data: go.ObjectData) => isTest(data) ? testColor
     : isInstrument(data) ? '#7c3aed' : engineeringLine ? linkStroke : '#64748b';

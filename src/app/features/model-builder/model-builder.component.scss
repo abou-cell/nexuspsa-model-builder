@@ -120,7 +120,7 @@ button.primary:hover:not(:disabled) {
   position: relative;
 }
 .library {
-  width: var(--palette);
+  width: min(var(--palette), 100%);
   flex-shrink: 0;
   border-right: 1px solid var(--line);
   position: relative;
@@ -153,7 +153,9 @@ button.primary:hover:not(:disabled) {
   min-width: 0;
   flex: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) var(--tray);
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) min(60%, var(--tray));
 }
 .stage {
   position: relative;
@@ -395,10 +397,6 @@ tbody tr:hover {
   padding: 10px 0;
   border-bottom: 1px solid #e8eef5;
 }
-.symbol img {
-  width: 64px;
-  height: 54px;
-}
 label {
   display: grid;
   gap: 6px;
@@ -481,11 +479,8 @@ dialog::backdrop {
   .toolbar button {
     padding: 0 6px;
   }
-  .legend {
-    display: none;
-  }
   .inspector {
-    width: 305px;
+    width: min(305px, 100%);
   }
 }
 @media (max-width: 890px) {
@@ -511,8 +506,19 @@ dialog::backdrop {
     display: none;
   }
 }
+@media (max-width: 550px) {
+  .status { padding: 0 6px; overflow-x: auto; scrollbar-width: thin; }
+  .status .snap, .status .selection { display: none; }
+}
+@container (max-width: 640px) {
+  .new-label { display: none; }
+  .tray-tabs button { padding: 0 5px; gap: 4px; }
+}
+@container (max-width: 510px) {
+  .legend { display: none; }
+}
 @media (max-height: 740px) {
-  .middle {
-    grid-template-rows: minmax(0, 1fr) min(145px, var(--tray));
-  }
+  th, td { padding-block: 4px; }
+  th { height: 25px; }
+  td { height: 28px; }
 }

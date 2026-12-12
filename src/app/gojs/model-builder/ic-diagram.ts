@@ -1,6 +1,8 @@
 import * as go from 'gojs';
+import { detailFont, diagramPadding, isTest, tagFont } from './diagram-style';
 import { installIcSymbols } from './ic-symbols';
 import { IC_SYMBOLS } from './ic-symbol-library';
+import { testColor } from './pid-tester';
 
 export type IcSystemId = 'IC-PROCESS' | 'IC-SAFETY' | 'IC-HMI';
 
@@ -116,7 +118,7 @@ export function createIcDiagram(host: HTMLDivElement, systemId: IcSystemId = 'IC
     minScale: 0.25,
     maxScale: 4,
     initialScale: 1,
-    padding: 34,
+    padding: diagramPadding,
     grid: $(go.Panel, 'Grid',
       { gridCellSize: new go.Size(10, 10), visible: true },
       $(go.Shape, 'LineH', { stroke: '#edf2f7', strokeWidth: 0.8 }),
@@ -163,25 +165,27 @@ export function createIcDiagram(host: HTMLDivElement, systemId: IcSystemId = 'IC
     }),
     $(go.Panel, 'Vertical', { margin: 8 },
       $(go.TextBlock, {
-        font: '600 11px Inter, sans-serif',
+        font: tagFont,
         stroke: '#172033',
         editable: true
       }, new go.Binding('text', 'name').makeTwoWay()),
       $(go.TextBlock, {
-        font: '11px Inter, sans-serif',
+        font: detailFont,
         stroke: '#64748b',
         margin: new go.Margin(3, 0, 0, 0)
       }, new go.Binding('text', 'type'))
     )
   );
 
-  const signalColor = (kind: string | undefined): string =>
-    kind === 'safety' ? '#dc2626' :
-    kind === 'power' ? '#64748b' :
-    kind === 'network' ? '#2563eb' : '#0f766e';
-  const setSignalWidth = (link: go.Link, width: number): void => {
+  const signalColor = (data: go.ObjectData): string =>
+    isTest(data) ? testColor :
+    data['kind'] === 'safety' ? '#dc2626' :
+    data['kind'] === 'power' ? '#64748b' :
+    data['kind'] === 'network' ? '#2563eb' : '#0f766e';
+  const signalWidth = (data: go.ObjectData) => isTest(data) ? 2 : 1.6;
+  const setSignalWidth = (link: go.Link, extra: number): void => {
     const line = link.findObject('LINK_LINE') as go.Shape | null;
-    if (line) line.strokeWidth = width;
+    if (line) line.strokeWidth = signalWidth(link.data) + extra;
   };
 
   diagram.linkTemplate = $(go.Link,
@@ -196,17 +200,18 @@ export function createIcDiagram(host: HTMLDivElement, systemId: IcSystemId = 'IC
       cursor: 'pointer',
       mouseEnter: (_e: go.InputEvent, obj: go.GraphObject) => {
         const link = obj.part as go.Link;
-        if (link && !link.isSelected) setSignalWidth(link, 2.3);
+        if (link && !link.isSelected) setSignalWidth(link, 0.7);
       },
       mouseLeave: (_e: go.InputEvent, obj: go.GraphObject) => {
         const link = obj.part as go.Link;
-        if (link) setSignalWidth(link, link.isSelected ? 2.8 : 1.6);
+        if (link) setSignalWidth(link, link.isSelected ? 1.2 : 0);
       },
       selectionChanged: (part: go.Part) => {
         const link = part as go.Link;
-        setSignalWidth(link, link.isSelected ? 2.8 : 1.6);
+        setSignalWidth(link, link.isSelected ? 1.2 : 0);
       }
     },
+    new go.Binding('points', 'points').makeTwoWay(),
     // Stagger the four analog inputs so their vertical trunks do not overlap.
     new go.Binding('toEndSegmentLength', 'toPort', port =>
       port === 'AI2' || port === 'AI3' ? 45 : 10),
@@ -221,16 +226,19 @@ export function createIcDiagram(host: HTMLDivElement, systemId: IcSystemId = 'IC
         isPanelMain: true,
         strokeWidth: 1.6
       },
-      new go.Binding('stroke', 'kind', signalColor),
-      new go.Binding('strokeDashArray', 'kind', kind => kind === 'power' ? [6, 3] : null)
+      new go.Binding('stroke', '', signalColor),
+      new go.Binding('strokeWidth', '', signalWidth),
+      new go.Binding('strokeDashArray', '', data =>
+        isTest(data) ? [7, 4] : data['kind'] === 'power' ? [6, 3] : null)
     ),
     $(go.Shape, {
         toArrow: 'Standard',
         scale: 0.7,
         strokeWidth: 1.3
       },
-      new go.Binding('stroke', 'kind', signalColor),
-      new go.Binding('fill', 'kind', signalColor)
+      new go.Binding('visible', '', data => !isTest(data)),
+      new go.Binding('stroke', '', signalColor),
+      new go.Binding('fill', '', signalColor)
     )
   );
 

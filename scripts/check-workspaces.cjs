@@ -20,10 +20,22 @@ const assert = require('node:assert/strict');
       await title('Save model (Ctrl+S)');
       return page.evaluate((key) => JSON.parse(localStorage.getItem(key)), 'nexus.v1.' + domain + '.' + id);
     };
+    const dimensions = (selector) => page.locator(selector).evaluateAll((els) =>
+      [...new Set(els.map(e => e.offsetWidth + 'x' + e.offsetHeight))]
+    );
+    let paletteRows, thumbnails;
     for (const [domain, count] of Object.entries({ hydraulic: 26, electrical: 26, ic: 50, hvac: 25 })) {
       await open('model-builder/' + domain + '/');
       await page.waitForSelector('nps-library .item');
       assert.equal(await page.locator('nps-library [data-class-id]').count(), count);
+      const rows = await dimensions('nps-library .row');
+      const icons = await dimensions('nps-library .thumb');
+      assert.equal(rows.length, 1, domain + ' palette rows');
+      assert.equal(icons.length, 1, domain + ' symbol sizes');
+      paletteRows ??= rows;
+      thumbnails ??= icons;
+      assert.deepEqual(rows, paletteRows);
+      assert.deepEqual(icons, thumbnails);
       const systems = page.getByLabel('Active system');
       const ids = await systems.locator('option').allTextContents();
       assert.equal(ids.length, 3);
@@ -41,6 +53,26 @@ const assert = require('node:assert/strict');
     }
     await open('model-builder/hydraulic/?system=PTR');
     await page.waitForSelector('.diagram canvas');
+    // An inspector can replace the library temporarily. Restore its search
+    // and only recalculate zoom when the user has left Fit enabled.
+    const search = page.getByLabel('Search components', { exact: true });
+    await search.fill('pump');
+    await title('Fit diagram to viewport');
+    const original = await read('hydraulic', 'PTR');
+    assert.equal(original.fitted, true);
+    await title('Properties');
+    await search.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => parseInt(document.querySelector('[title="Actual size"]').textContent) < 100);
+    await title('Close inspector');
+    assert.equal(await search.inputValue(), 'pump');
+    await search.fill('');
+    await title('Zoom in');
+    const manual = await read('hydraulic', 'PTR');
+    assert.equal(manual.fitted, false);
+    await title('Properties');
+    assert.equal((await read('hydraulic', 'PTR')).scale, manual.scale);
+    await title('Close inspector');
+    await title('Fit diagram to viewport');
     const before = await read('hydraulic', 'PTR');
     const wire = before.links.find((l) => l.pidClass === 'test');
     const pipe = before.links.find((l) => l.labelKeys?.includes(wire.from));
@@ -71,7 +103,15 @@ const assert = require('node:assert/strict');
     await open('knowledge-base/');
     await page.waitForSelector('.entry');
     assert.equal(await page.locator('.entries .entry').count(), 127);
+    assert.deepEqual(await dimensions('.entry .thumb'), thumbnails);
     await open('knowledge-base/rules/?classId=IC.VOTING_LOGIC');
+    await page.waitForFunction(() => {
+      const row = document.querySelector('.entries .chosen');
+      if (!row?.textContent.includes('IC.VOTING_LOGIC')) return false;
+      const list = row.parentElement.getBoundingClientRect();
+      const bounds = row.getBoundingClientRect();
+      return bounds.top >= list.top - 1 && bounds.bottom <= list.bottom + 1;
+    });
     await page.getByText('Test a Boolean gate').click();
     for (const n of [3, 4]) {
       await page.getByLabel('Inputs', { exact: true }).fill(String(n));

@@ -6,6 +6,7 @@
       aria-label="Toggle component library"
       title="Component library"
       [class.active]="showLibrary"
+      [attr.aria-expanded]="showLibrary"
       (click)="toggleLibrary()"
     >
       <nps-icon name="panel-left" />
@@ -57,9 +58,9 @@
     </button>
   </header>
 
-  <div class="body">
-    @if (showLibrary) {
-      <aside class="library">
+  <div class="body" #workspace>
+    @if (libraryOpen) {
+      <aside class="library" [hidden]="!showLibrary">
         <nps-library [domain]="domain" (place)="begin($event)" />
         <div
           class="resize-x"
@@ -119,9 +120,9 @@
             the library.
           </div>
         }
-        <div class="zoom">
-          <button title="Zoom out" (click)="scale(0.833333)"><nps-icon name="minus" /></button>
-          <button title="Actual size" (click)="scale(100 / zoom)">{{ zoom }}%</button>
+        <div class="zoom" #zoomTools>
+          <button title="Zoom out" (click)="scale(1 / 1.2)"><nps-icon name="minus" /></button>
+          <button title="Actual size" (click)="scale()">{{ zoom }}%</button>
           <button title="Zoom in" (click)="scale(1.2)"><nps-icon name="plus" /></button>
           <span class="divider"></span>
           <button title="Fit diagram to viewport" (click)="fit()"><nps-icon name="fit" />Fit</button>
@@ -313,7 +314,7 @@
             @switch (panel) {
               @case ('Properties') {
                 <div class="symbol">
-                  <img [src]="entry.source" alt="" />
+                  <nps-symbol-thumbnail [entry]="entry" />
                   <p>{{ entry.description }}</p>
                 </div>
                 <label>Tag<input [(ngModel)]="draft.name" maxlength="70" /></label>
@@ -421,11 +422,11 @@
   </div>
   <footer class="status">
     <span>{{ nodes.length }} components</span><span>{{ links.length }} links</span
-    ><span>{{ selection }} selected</span>
+    ><span class="selection">{{ selection }} selected</span>
     <button (click)="validate()" [class.danger]="checked && errors > 0">
       {{ checked ? errors + ' errors · ' + (problems.length - errors) + ' warnings' : 'Not checked' }}
     </button>
-    <span class="space"></span><span>Snap 10 px</span><span>{{ saveState }}</span>
+    <span class="space"></span><span class="snap">Snap 10 px</span><span>{{ saveState }}</span>
   </footer>
 </div>
 <dialog #newDialog>

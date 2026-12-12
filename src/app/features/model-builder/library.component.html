@@ -55,10 +55,7 @@
             <button type="button" class="item" [class.connection]="isTool(entry)" [attr.draggable]="!isTool(entry)"
                     [attr.aria-label]="entry.name" [attr.data-class-id]="entry.kbClass" [title]="details.get(entry.kbClass) || ''"
                     (dragstart)="startDrag($event,entry)" (dragend)="endDrag($event,entry)" (click)="pick(entry)">
-              <span class="thumb">
-                <img [src]="entry.source" alt="" draggable="false" width="44" height="36"/>
-                @if (entry.source.includes('instrument-bubble')) { <b>{{ entry.symbolCode }}</b> }
-              </span>
+              <nps-symbol-thumbnail [entry]="entry" />
               <span class="copy">
                 <strong>{{ entry.name }}</strong>
                 <small>{{ labels[entry.kbClass] || entry.rating || entry.description }}</small>

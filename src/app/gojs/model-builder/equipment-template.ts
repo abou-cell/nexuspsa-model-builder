@@ -1,4 +1,5 @@
 import * as go from 'gojs';
+import { detailFont, sharedSymbolSize, tagFont, tagWidth } from './diagram-style';
 
 export interface PortSpec {
   id: string;
@@ -21,6 +22,19 @@ interface EquipmentSymbol {
 
 const $ = go.GraphObject.make;
 const idleOpacity = 0.6;
+
+// Break long ratings between complete measurements. Keeping the longer
+// outer group on its own line leaves room for adjacent orthogonal links.
+function ratingLabel(value: string): string {
+  if (!value || value.length <= 18 || !/^\d/.test(value)) return value;
+  const parts = value.split(' · ');
+  if (parts.length === 2) return parts.join('\n');
+  if (parts.length === 3) {
+    const [a, b, c] = parts;
+    return a.length > c.length ? a + '\n' + b + ' · ' + c : a + ' · ' + b + '\n' + c;
+  }
+  return value;
+}
 
 function portShape(spec: PortSpec, accent: string): go.Shape {
   // A fractional spot locates the terminal on the SVG, while the link exits
@@ -59,7 +73,8 @@ export function equipmentTemplate(
   const panel = $(go.Panel, 'Spot', { name: 'SYMBOL' },
     new go.Binding('angle', 'angle').makeTwoWay(),
     $(go.Picture, symbol.source, {
-      name: 'PICTURE', desiredSize: size, imageStretch: go.ImageStretch.Uniform,
+      name: 'PICTURE', desiredSize: palette ? size : sharedSymbolSize(symbol.source) ?? size,
+      imageStretch: go.ImageStretch.Uniform,
       imageAlignment: go.Spot.Center
     })
   );
@@ -108,15 +123,15 @@ export function equipmentTemplate(
     new go.Binding('location', 'loc', go.Point.parse).makeTwoWay(go.Point.stringify),
     panel,
     $(go.TextBlock, {
-        name: 'TAG', margin: new go.Margin(3, 0, 0, 0), font: '600 12px Inter, sans-serif',
+        name: 'TAG', margin: new go.Margin(3, 0, 0, 0), font: tagFont,
         background: '#ffffff', stroke: '#172033', textAlign: 'center',
-        editable: !palette, maxSize: new go.Size(134, NaN), wrap: go.Wrap.Fit
+        editable: !palette, maxSize: new go.Size(tagWidth, NaN), wrap: go.Wrap.Fit
       }, palette ? new go.Binding('text', 'type') : new go.Binding('text', 'name').makeTwoWay()
     ),
-    $(go.TextBlock, symbol.rating, {
-      margin: new go.Margin(1, 0, 0, 0), font: '11px Inter, sans-serif',
+    $(go.TextBlock, ratingLabel(symbol.rating), {
+      margin: new go.Margin(1, 0, 0, 0), font: detailFont,
       stroke: '#475569', background: '#ffffff', textAlign: 'center',
       maxSize: new go.Size(112, NaN), wrap: go.Wrap.Fit
-    }, new go.Binding('text', 'rating'))
+    }, new go.Binding('text', 'rating', ratingLabel))
   );
 }
