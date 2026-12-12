@@ -3,11 +3,6 @@ import { Routes } from '@angular/router';
 export const routes: Routes = [
   { path: '', redirectTo: 'model-builder/hydraulic', pathMatch: 'full' },
   {
-    path: 'model-builder/ic',
-    loadComponent: () => import('./features/ic-workspace/ic-workspace.component')
-      .then(m => m.IcWorkspaceComponent)
-  },
-  {
     path: 'model-builder/:domain',
     loadComponent: () => import('./features/model-builder/model-builder.component')
       .then(m => m.ModelBuilderComponent)
@@ -26,14 +21,14 @@ export const routes: Routes = [
   },
   {
     path: 'knowledge-base',
-    loadComponent: () => import('./features/model-builder/model-builder.component')
-      .then(m => m.ModelBuilderComponent),
+    loadComponent: () => import('./features/knowledge/knowledge.component')
+      .then(m => m.KnowledgeComponent),
     data: { workspace: 'knowledge-base' }
   },
   {
     path: 'knowledge-base/rules',
-    loadComponent: () => import('./features/model-builder/model-builder.component')
-      .then(m => m.ModelBuilderComponent),
+    loadComponent: () => import('./features/knowledge/knowledge.component')
+      .then(m => m.KnowledgeComponent),
     data: { workspace: 'rules' }
   },
   { path: '**', redirectTo: 'model-builder/hydraulic' }

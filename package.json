@@ -6,6 +6,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "postbuild": "node scripts/pages-routes.mjs",
     "build:dev": "ng build --configuration development",
     "test": "ng test"
   },

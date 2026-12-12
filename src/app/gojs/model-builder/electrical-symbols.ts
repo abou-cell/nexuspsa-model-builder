@@ -1,14 +1,9 @@
 import * as go from 'gojs';
 import { ELECTRICAL_SYMBOLS, ElectricalSymbolDefinition } from './electrical-symbol-library';
 
-interface PortSpec {
-  id: string;
-  spot: go.Spot;
-  from: boolean;
-  to: boolean;
-}
+import { equipmentTemplate, PortSpec } from './equipment-template';
 
-function portsFor(category: string): PortSpec[] {
+export function electricalPortsFor(category: string): PortSpec[] {
   if (category === 'Electrical Source') return [{ id: 'OUT', spot: go.Spot.Right, from: true, to: false }];
   if (category === 'Electrical Node') {
     return [
@@ -44,10 +39,11 @@ function portsFor(category: string): PortSpec[] {
   }
   if (/Switchboard/.test(category)) {
     return [
-      { id: 'IN', spot: go.Spot.Top, from: false, to: true },
+      { id: 'IN', spot: new go.Spot(0, 0.3), from: false, to: true },
+      { id: 'IN_2', spot: new go.Spot(0, 0.7), from: false, to: true },
       { id: 'OUT', spot: go.Spot.Right, from: true, to: false },
-      { id: 'FEEDER_A', spot: new go.Spot(0.35, 1), from: true, to: false },
-      { id: 'FEEDER_B', spot: new go.Spot(0.65, 1), from: true, to: false }
+      { id: 'FEEDER_A', spot: new go.Spot(1, 0.16), from: true, to: false },
+      { id: 'FEEDER_B', spot: new go.Spot(1, 0.84), from: true, to: false }
     ];
   }
   return [
@@ -75,87 +71,17 @@ function displaySizeFor(symbol: ElectricalSymbolDefinition, palette: boolean): g
   if (/Transformer/.test(symbol.category)) return new go.Size(54, 44);
   if (/GES/.test(symbol.category)) return new go.Size(64, 42);
   if (/Unit Generator/.test(symbol.category)) return new go.Size(56, 40);
-  if (/Switchboard/.test(symbol.category)) return new go.Size(58, 40);
+  if (/Switchboard/.test(symbol.category)) return new go.Size(67, 46);
   if (/Battery/.test(symbol.category)) return new go.Size(52, 32);
   if (/Breaker|Contactor/.test(symbol.category)) return new go.Size(48, 34);
   return new go.Size(48, 36);
 }
 
 export function installElectricalSymbols(target: go.Diagram | go.Palette, palette = false): void {
-  const $ = go.GraphObject.make;
-
-  const setPortsVisible = (node: go.Node | null, visible: boolean): void => {
-    if (!node || palette) return;
-    node.ports.each(port => { port.opacity = visible ? 1 : 0; });
-  };
-
-  const makePort = (spec: PortSpec): go.Shape => $(go.Shape, 'Circle', {
-    alignment: spec.spot,
-    width: palette ? 3 : 7,
-    height: palette ? 3 : 7,
-    fill: '#ffffff',
-    stroke: '#1647ff',
-    strokeWidth: palette ? 0.9 : 1.15,
-    opacity: 0,
-    portId: spec.id,
-    fromLinkable: !palette && spec.from,
-    toLinkable: !palette && spec.to,
-    fromSpot: spec.spot,
-    toSpot: spec.spot,
-    cursor: palette ? 'grab' : 'crosshair'
-  });
-
   for (const symbol of ELECTRICAL_SYMBOLS) {
-    const pictureSize = displaySizeFor(symbol, palette);
-    const panel = $(go.Panel, 'Spot', {
-      width: pictureSize.width,
-      height: pictureSize.height
-    });
-
-    panel.add($(go.Picture, symbol.source, {
-      desiredSize: pictureSize,
-      imageStretch: go.ImageStretch.Uniform,
-      imageAlignment: go.Spot.Center,
-      alignment: go.Spot.Center
-    }));
-
-    for (const port of portsFor(symbol.category)) panel.add(makePort(port));
-
+    const size = displaySizeFor(symbol, palette);
     target.nodeTemplateMap.add(symbol.category,
-      $(go.Node, 'Vertical', {
-          locationSpot: go.Spot.Center,
-          selectionAdorned: true,
-          resizable: false,
-          rotatable: !palette,
-          cursor: palette ? 'grab' : 'move',
-          selectionChanged: (part: go.Part) => setPortsVisible(part as go.Node, part.isSelected),
-          mouseEnter: (_e: go.InputEvent, obj: go.GraphObject) => setPortsVisible(obj.part as go.Node, true),
-          mouseLeave: (_e: go.InputEvent, obj: go.GraphObject) => {
-            const node = obj.part as go.Node;
-            setPortsVisible(node, node.isSelected);
-          }
-        },
-        new go.Binding('location', 'loc', go.Point.parse).makeTwoWay(go.Point.stringify),
-        new go.Binding('angle', 'angle').makeTwoWay(),
-        panel,
-        $(go.TextBlock, {
-            margin: new go.Margin(palette ? 1 : 3, 0, 0, 0),
-            font: `${palette ? 6.8 : 8}px Inter, sans-serif`,
-            stroke: '#172033',
-            textAlign: 'center',
-            editable: !palette,
-            maxSize: new go.Size(palette ? 112 : 135, NaN),
-            wrap: go.Wrap.Fit
-          }, palette ? new go.Binding('text', 'type') : new go.Binding('text', 'name').makeTwoWay()),
-        $(go.TextBlock, symbol.rating, {
-          margin: new go.Margin(1, 0, 0, 0),
-          font: `${palette ? 5.8 : 6.5}px Inter, sans-serif`,
-          stroke: '#1647ff',
-          textAlign: 'center',
-          maxSize: new go.Size(palette ? 116 : 145, NaN),
-          wrap: go.Wrap.Fit
-        })
-      )
+      equipmentTemplate(symbol, size, '#1647ff', electricalPortsFor(symbol.category), palette)
     );
   }
 }

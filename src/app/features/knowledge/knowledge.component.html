@@ -1,0 +1,253 @@
+<header>
+  <div class="title-mark"><nps-icon [name]="rulesPage ? 'rules' : 'classes'" [size]="22"/></div>
+  <div class="heading"><span>Knowledge base &nbsp; / &nbsp; Built-in library</span><h1>{{rulesPage ? 'Rules & Failure Modes' : 'Component Classes'}}</h1></div>
+  <a class="btn" [routerLink]="rulesPage ? '/knowledge-base' : '/knowledge-base/rules'" [queryParams]="{classId: selected.kbClass}">
+    <nps-icon [name]="rulesPage ? 'classes' : 'rules'"/>{{rulesPage ? 'Component Classes' : 'Rules & Failure Modes'}}
+  </a>
+</header>
+
+<main [class.detail-open]="showDetail">
+  <aside class="domains">
+    <h3>Libraries</h3>
+    <button [class.active]="!domain" (click)="chooseDomain('')"><nps-icon name="layers"/>All domains <small>{{items.length}}</small></button>
+    @for(d of domains; track d) {
+      <button [class.active]="domain === d" (click)="chooseDomain(d)"><nps-icon [name]="d"/>{{names[d]}}<small>{{counts[d]}}</small></button>
+    }
+    <h3>Families</h3>
+    <button [class.active]="family === ''" (click)="family=''">All families</button>
+    @for(g of families; track g) {
+      <button [class.active]="family === g" (click)="family=g">{{g}}</button>
+    }
+  </aside>
+
+  <section class="library">
+    <div class="tools">
+      <label class="search"><nps-icon name="search"/><input type="search" aria-label="Search classes" placeholder="Search classes, IDs, modes…" [(ngModel)]="query"/></label>
+      <div class="row">
+        <select class="compact" [(ngModel)]="domain" (ngModelChange)="family=''" aria-label="Domain">
+          <option value="">All domains</option>
+          @for(d of domains; track d) {<option [value]="d">{{names[d]}}</option>}
+        </select>
+        <select class="compact" [(ngModel)]="family" aria-label="Family">
+          <option value="">All families</option>
+          @for(g of families; track g) {<option [value]="g">{{g}}</option>}
+        </select>
+        <select [(ngModel)]="filter" aria-label="Filter classes">
+          <option value="">All entries</option>
+          <option value="with">Rules or modes</option>
+          <option value="without">Missing rules</option>
+          <option value="common">Reliability roles</option>
+          <option value="support">Support references</option>
+          <option value="used">Used in saved models</option>
+        </select>
+        <span>{{list.length}} results</span>
+      </div>
+    </div>
+    <div class="entries">
+      @for(row of list; track row.entry.kbClass) {
+        @let e = row.entry;
+        <button class="entry" [class.chosen]="e.kbClass===selected.kbClass" [attr.aria-pressed]="e.kbClass===selected.kbClass" (click)="select(e)">
+          <div class="thumb">
+            <img [src]="e.source" alt=""/>
+            @if(e.symbolCode) {<b>{{e.symbolCode}}</b>}
+          </div>
+          <div class="summary">
+            <strong>{{e.name}}</strong>
+            <code>{{e.kbClass}}</code>
+            <span>{{row.profile.ports.length}} ports ·
+              @if(row.profile.modes.length || row.profile.rules.length){
+                {{row.profile.modes.length}} modes · {{row.profile.rules.length}} rules
+              } @else { {{e.reliabilityRole || 'Symbol only'}} }
+            </span>
+          </div>
+          <nps-icon name="chevron-right" [size]="14"/>
+        </button>
+      } @empty {
+        <div class="empty">No matching classes.<button (click)="resetFilters()">Clear filters</button></div>
+      }
+    </div>
+  </section>
+
+  <section class="details">
+    <button class="back" (click)="showDetail=false"><nps-icon name="chevron-left"/> Class list</button>
+    @if (missing) {
+      <div class="empty">Class {{missing}} not found. Select a class from the list.</div>
+    } @else {
+      <div class="identity">
+        <div class="row"><span class="tag">{{names[selected.domain]}}</span><span>{{selected.groupLabel}}</span>
+          <span class="version">{{draft ? 'Local draft' : activeRevision ? 'Snapshot ' + activeRevision : 'Built-in'}}</span>
+        </div>
+        <h2>{{record.title || 'Untitled draft'}}</h2>
+        <code>{{selected.kbClass}}</code>
+      </div>
+      <nav aria-label="Class panels">
+        @for(t of tabs; track t) {
+          <button [class.current]="tab===t" [attr.aria-pressed]="tab===t" (click)="tab=t">{{t}}</button>
+        }
+      </nav>
+      <section class="content" (change)="save()">
+        @if (tab==='General' || tab==='Symbol') {
+          <div class="preview">
+            <div class="drawing" [style.transform]="'rotate('+rotation+'deg)'">
+              <img [src]="selected.source" [alt]="selected.name"/>
+              @if(selected.symbolCode){<strong>{{selected.symbolCode}}</strong>}
+              @for(port of record.ports; track $index){
+                <i [style.left.%]="port.x * 100" [style.top.%]="port.y * 100" [attr.title]="port.id+' · '+port.service"
+                  [class.in]="port.direction==='IN'" [class.out]="port.direction==='OUT'">
+                  <b [class.left]="port.x<0.25" [class.right]="port.x>0.75" [class.bottom]="port.y>0.75">{{port.id}}</b>
+                </i>
+              }
+            </div>
+          </div>
+          @if(tab==='Symbol'){
+            <div class="row">
+              <button (click)="rotation=(rotation+90)%360">Rotate preview · {{rotation}}°</button>
+              <span>Reference SVG</span>
+            </div>
+            <p><code>{{selected.source}}</code></p>
+            <p>Anchors follow the template. Actual symbol size and rotation depend on the diagram.</p>
+          } @else {
+            @if(draft) {
+              <label>Display name<input [(ngModel)]="record.title"></label>
+              <label>Description<textarea [(ngModel)]="record.description"></textarea></label>
+            } @else {<p>{{record.description}}</p>}
+            <dl>
+              <dt>Template</dt><dd>{{selected.category}}</dd>
+              <dt>Role</dt><dd>{{selected.reliabilityRole || 'Not specified'}}</dd>
+              @if(selected.rating){<dt>Label</dt><dd>{{selected.rating}}</dd>}
+              @if(selected.testCriterion){<dt>Criterion</dt><dd>{{selected.testCriterion}}</dd>}
+              <dt>Behavior</dt><dd>{{record.modes.length}} failure modes · {{record.rules.length}} rules</dd>
+            </dl>
+            @if(!record.rules.length){<p class="hint">No functional rule registered. This symbol is available for diagram editing.</p>}
+            @if (selected.kbClass==='HYDRAULIC.TESTER' || selected.kbClass==='HYDRAULIC.TEST_LINK') {
+              <p class="hint">A test link observes a pipe. Connect a tester to the circuit with the hydraulic test tool.</p>
+            }
+          }
+        }
+        @if(tab==='Ports') {
+          <h3>Connection points · {{record.ports.length}}</h3>
+          @for(port of record.ports; track $index) {
+            <div class="port">
+              <code>{{port.id}}</code>
+              <span class="tag">{{port.direction}}</span>
+              @if(draft) {<input [attr.aria-label]="port.id + ' service'" [(ngModel)]="port.service"/>}
+              @else {<span>{{port.service}}</span>}
+            </div>
+          } @empty {<p>No graphical ports for this entry.</p>}
+          <p>Port identity and direction come from the GoJS symbol template.</p>
+        }
+        @if(tab==='Parameters') {
+          <h3>Class defaults</h3>
+          @for(param of record.parameters; track $index) {
+            <div class="port">
+              <code>{{param.id}}</code><span>{{param.unit}}</span>
+              @if(draft){<input [attr.aria-label]="param.id" [(ngModel)]="param.value"/>}
+              @else {<strong>{{param.value}}</strong>}
+            </div>
+          } @empty {<p>No default parameters registered for this class.</p>}
+          @if(draft && isGate) {<button (click)="rebuild()">Rebuild channel ports</button>}
+          @if(draft) {
+            <div class="row"><input #id (input)="0" placeholder="Parameter ID" aria-label="New parameter ID"><input #unit placeholder="Unit" aria-label="Unit">
+            <button [disabled]="!id.value.trim()" (click)="record.parameters.push({id:id.value.trim(),unit:unit.value,value:''});id.value='';unit.value='';save()">Add</button></div>
+          }
+        }
+        @if(tab==='Failure modes') {
+          <h3>Failure modes · {{record.modes.length}}</h3>
+          @for(m of record.modes; track $index) {
+            <section class="card">
+              @if(draft) {
+                <div class="row">
+                  <label>Code<input [(ngModel)]="m.code"></label>
+                  <label>Phase<input [(ngModel)]="m.category"></label>
+                </div>
+                <label>Name<input [(ngModel)]="m.name"></label>
+                <div class="row">
+                  <label>Event suffix<input [(ngModel)]="m.suffix"></label>
+                  <label>Source<input [(ngModel)]="m.source"></label>
+                </div>
+                <button (click)="record.modes.splice($index,1);save()">Remove mode</button>
+              } @else {
+                <div class="row"><code>{{m.code}}</code><span class="tag">{{m.category}}</span></div>
+                <h4>{{m.name}}</h4><span>{{m.source}} {{m.suffix}}</span>
+              }
+            </section>
+          } @empty {<p>No local failure mode defined.</p>}
+          @if(draft){<button (click)="record.modes.push({code:'',category:'Demand',name:''}); save()"><nps-icon name="plus"/>Add mode</button>}
+        }
+        @if(tab==='Rules') {
+          <h3>Functional rules · {{record.rules.length}}</h3>
+          @for(r of record.rules; track $index) {
+            <section class="card">
+              @if(draft) {
+                <label>Rule ID<input [(ngModel)]="r.id"></label>
+                <label>Title<input [(ngModel)]="r.name"></label>
+                <label>Condition<textarea [(ngModel)]="r.condition"></textarea></label>
+                <label>Result<textarea [(ngModel)]="r.result"></textarea></label>
+                <button (click)="record.rules.splice($index,1);save()">Remove rule</button>
+              } @else {
+                <code>{{r.id}}</code><h4>{{r.name}}</h4>
+                <dl><dt>Condition</dt><dd>{{r.condition}}</dd><dt>Result</dt><dd>{{r.result}}</dd></dl>
+              }
+            </section>
+          } @empty {<p>No rule defined for this class.</p>}
+          @if(draft){<button (click)="record.rules.push({id:'',name:'',condition:'',result:''}); save()"><nps-icon name="plus"/>Add rule</button>}
+          <p class="hint">Rules describe expected behavior. Descriptions are never executed.</p>
+          @if (rulesPage) {<button (click)="tab='Test'"><nps-icon name="play"/>Test a Boolean gate</button>}
+        }
+        @if(tab==='Test') {
+          <h3>Boolean gate sandbox</h3>
+          <p>Check ideal input combinations separately from the rule descriptions. Power and local failures are excluded.</p>
+          <div class="row">
+            <label>Operation<select [(ngModel)]="testOp"><option>AND</option><option>OR</option><option>AT_LEAST</option></select></label>
+            <label>Inputs<input type="number" min="1" max="32" [(ngModel)]="testN"></label>
+            @if(testOp==='AT_LEAST'){<label>Required<input type="number" min="1" [max]="testN" [(ngModel)]="testK"></label>}
+          </div>
+          @if(validTest) {
+            <div class="chips">
+              @for(i of channels; track i){
+                <button [class.active]="!!testInputs[i]" [attr.aria-pressed]="!!testInputs[i]" (click)="testInputs[i]=!testInputs[i]">CH{{i+1}} · {{testInputs[i]?1:0}}</button>
+              }
+            </div>
+            <p class="hint"><strong>{{threshold}}oo{{testN}} · Output {{passed?1:0}} · Failure {{passed?0:1}}</strong><br>Loss requires at least {{testN-threshold+1}} failed channels.</p>
+            @if(table.length){
+              <table><thead><tr><th>Inputs</th><th>Output</th><th>Failure</th></tr></thead>
+              <tbody>@for(t of table; track t.bits){<tr><td><code>{{t.bits}}</code></td><td>{{t.ok?1:0}}</td><td>{{t.ok?0:1}}</td></tr>}</tbody></table>
+            } @else {<p>Truth table available for up to five inputs.</p>}
+          } @else {<p>Use integers 1 ≤ k ≤ n ≤ 32.</p>}
+        }
+        @if(tab==='Usage') {
+          <h3>Saved diagrams</h3>
+          @for(use of usages.get(selected.kbClass) ?? []; track $index) {
+            <a class="usage" [routerLink]="['/model-builder',use.domain]" [queryParams]="{system:use.systemId,node:use.key}">
+              <strong>{{use.name}}</strong> {{use.systemId}}<nps-icon name="external"/>
+            </a>
+          } @empty {<p>No instances found in diagrams saved in this browser.</p>}
+        }
+        @if(tab==='History'){
+          <h3>Local versions</h3>
+          <button (click)="restore(0)">View built-in class</button>
+          @for(h of history; track $index) {
+            <section class="card">
+              <strong>Snapshot {{$index+1}} · {{h.saved|date:'medium'}}</strong>
+              <p>{{h.note}}</p><p>Compared with built-in · {{diff(h.record)}}</p>
+              <button (click)="restore($index+1)">Open snapshot</button>
+            </section>
+          } @empty {<p>No local snapshots. Start a draft to record a variation without changing existing diagrams.</p>}
+        }
+      </section>
+      <footer>
+        @if (notice || (draft && issues.length)) {<small role="status">{{draft && issues.length ? issues.join(' · ') : notice}}</small>}
+        <div class="row">
+          @if (draft) {
+            <button (click)="restore(0)">Discard</button>
+            <button (click)="save()">Save draft</button>
+            <button class="primary" [disabled]="issues.length>0" (click)="freeze()">Snapshot</button>
+          } @else {
+            <a class="btn" [routerLink]="['/model-builder',selected.domain]"><nps-icon name="external"/>Open {{names[selected.domain]}}</a>
+            <button class="primary" (click)="startDraft()"><nps-icon name="edit"/>Local draft</button>
+          }
+        </div>
+      </footer>
+    }
+  </section>
+</main>
