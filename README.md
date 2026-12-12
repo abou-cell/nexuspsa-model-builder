@@ -24,6 +24,19 @@ drag, or click a symbol and then click the canvas. Select an object and open
 Properties, Ports, Failures or Rules. The lower panel lists systems, components,
 connections and drawing diagnostics. Use **Fit** after resizing to see all objects.
 
+### Open a workspace in another browser tab
+
+Drag the name of an open workspace to the blue header or to an empty spot
+on the browser's tab strip. The address bar may navigate the current tab.
+The arrow beside each workspace name also opens a new tab. Normal clicks
+switch workspaces in place. The original workspace stays open.
+
+The link includes the selected system or class. Drawings are stored in the
+same browser profile. Apply pending inspector edits before opening another
+page. If another tab changes that drawing, saving pauses in the stale view.
+Use **Export copy** to keep any local edits, then **Reload drawing** to
+load the other tab's changes. This is not a collaborative editing service.
+
 ### Flow observations
 
 - In Hydraulic, choose **Tester**, place it above a line, then click a solid pipe.

@@ -58,6 +58,13 @@
     </button>
   </header>
 
+  @if (changedElsewhere) {
+    <div class="conflict" role="alert">
+      <span>{{ system.id }} changed in another tab. Saving is paused. Export your edits before reloading or leaving.</span>
+      <button (click)="exportCopy()">Export copy</button>
+      <button (click)="reloadDrawing()">Reload drawing</button>
+    </div>
+  }
   <div class="body" #workspace>
     @if (libraryOpen) {
       <aside class="library" [hidden]="!showLibrary">

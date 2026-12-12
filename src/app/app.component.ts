@@ -8,7 +8,7 @@ interface NavItem {
   route: string;
   icon: string;
 }
-interface WorkspaceTab extends NavItem { url: UrlTree }
+interface WorkspaceTab extends NavItem { url: UrlTree; href: string }
 interface SearchResult {
   name: string;
   description: string;
@@ -62,6 +62,8 @@ export class AppComponent implements OnDestroy {
 
   readonly openTabs = signal<WorkspaceTab[]>([]);
   readonly activeRoute = signal('');
+  readonly dragging = signal<WorkspaceTab | null>(null);
+  readonly blockedTab = signal<WorkspaceTab | null>(null);
   readonly matches = signal<SearchResult[]>([]);
   compact = false;
   workspacesOnly = false;
@@ -95,6 +97,49 @@ export class AppComponent implements OnDestroy {
     return this.openTabs().find(tab => tab.route === item.route)?.url ?? item.route;
   }
 
+  saveTabView(tab: WorkspaceTab): void {
+    if (tab.route === this.activeRoute() && this.inEditor) this.command('save-view');
+  }
+
+  selectTab(event: MouseEvent, tab: WorkspaceTab): void {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) {
+      this.saveTabView(tab);
+      return;
+    }
+    event.preventDefault();
+    void this.router.navigateByUrl(tab.url);
+  }
+
+  startTabDrag(event: DragEvent, tab: WorkspaceTab): void {
+    const data = event.dataTransfer;
+    if (!data) return;
+    this.saveTabView(tab);
+    this.blockedTab.set(null);
+    // Let the browser handle drops on its own tab strip. Only send the link.
+    data.clearData();
+    data.effectAllowed = 'copyLink';
+    data.setData('text/uri-list', tab.href);
+    data.setData('text/plain', tab.href);
+    data.setDragImage(event.currentTarget as HTMLElement, 16, 14);
+    this.dragging.set(tab);
+  }
+
+  allowTabDrop(event: DragEvent): void {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
+
+  dropTab(event: DragEvent): void {
+    event.preventDefault();
+    // Never open a URL supplied by an outside drag or a palette item.
+    const tab = this.dragging();
+    this.dragging.set(null);
+    if (!tab || event.dataTransfer?.getData('text/uri-list') !== tab.href) return;
+    const opened = window.open(tab.href, '_blank');
+    if (opened) opened.opener = null;
+    else this.blockedTab.set(tab);
+  }
+
   closeTab(tab: WorkspaceTab): void {
     const current = this.openTabs();
     if (current.length <= 1) return;
@@ -114,10 +159,18 @@ export class AppComponent implements OnDestroy {
     const path = '/' + (tree.root.children['primary']?.segments ?? []).map(s => s.path).join('/');
     const page = this.pages.find(item => item.route === path);
     if (!page) return;
+    // Resolve against the configured base path, including the GitHub Pages
+    // repository folder. Each published route has its own index.html.
+    const link = new URL(this.router.serializeUrl(tree).slice(1), document.baseURI);
+    if (!link.pathname.endsWith('/')) link.pathname += '/';
+    const next = { ...page, url: tree, href: link.href };
+    const system = tree.queryParamMap.get('system');
+    document.title = [page.label, system, 'NexusPSA'].filter(Boolean).join(' · ');
+    this.blockedTab.set(null);
     this.activeRoute.set(path);
     this.openTabs.update(tabs => tabs.some(tab => tab.route === path)
-      ? tabs.map(tab => tab.route === path ? { ...page, url: tree } : tab)
-      : [...tabs, { ...page, url: tree }]);
+      ? tabs.map(tab => tab.route === path ? next : tab)
+      : [...tabs, next]);
     cancelAnimationFrame(this.scrollFrame);
     this.scrollFrame = requestAnimationFrame(() => {
       this.tabs.nativeElement.querySelector('.active')?.scrollIntoView({block:'nearest', inline:'nearest'});
@@ -125,7 +178,7 @@ export class AppComponent implements OnDestroy {
     this.picker?.nativeElement.close();
   }
 
-  command(action: 'save' | 'import' | 'export'): void {
+  command(action: 'save' | 'save-view' | 'import' | 'export'): void {
     if (this.inEditor) window.dispatchEvent(new CustomEvent('nexus-command', {detail: action}));
   }
 
