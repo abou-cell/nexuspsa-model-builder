@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IconComponent } from '../../icon';
+import { SymbolThumbnailComponent } from '../knowledge/symbol-thumbnail.component';
 import { CATALOG, DOMAIN_NAMES, Entry, getProfile } from '../knowledge/catalog';
 
 type View = 'All' | 'Favorites' | 'Recent';
@@ -64,7 +65,7 @@ function persistIds(id: string, values: string[]): void {
 @Component({
   selector: 'nps-library',
   standalone: true,
-  imports: [RouterLink, IconComponent],
+  imports: [RouterLink, IconComponent, SymbolThumbnailComponent],
   templateUrl: './library.component.html',
   styleUrl: './library.component.scss'
 })

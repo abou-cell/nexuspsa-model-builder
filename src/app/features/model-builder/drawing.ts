@@ -13,6 +13,7 @@ export interface Drawing {
   links: Record<string, any>[];
   scale?: number;
   position?: string;
+  fitted?: boolean;
 }
 export function identify(data: any, entry: Entry) {
   Object.assign(data, {

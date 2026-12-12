@@ -1,4 +1,5 @@
 import * as go from 'gojs';
+import { sharedSymbolSize, tagFont, tagWidth } from './diagram-style';
 import { testColor } from './pid-tester';
 
 export interface ApprovedPidSymbolOptions { palette?: boolean; }
@@ -148,11 +149,11 @@ export function installApprovedPidSymbols(target: go.Diagram | go.Palette, optio
   const makeCaption = (): go.TextBlock => $(go.TextBlock, {
     background: '#ffffff',
     margin: new go.Margin(palette ? 1 : 4, 0, 0, 0),
-    font: `600 ${palette ? 10 : 11}px Inter, sans-serif`,
+    font: palette ? '600 10px Inter, sans-serif' : tagFont,
     stroke: '#172033',
     textAlign: 'center',
     editable: !palette,
-    maxSize: new go.Size(palette ? 112 : 145, NaN),
+    maxSize: new go.Size(palette ? 112 : tagWidth, NaN),
     wrap: go.Wrap.Fit
   }, palette ? new go.Binding('text', 'type') : new go.Binding('text', 'name').makeTwoWay());
 
@@ -202,11 +203,7 @@ export function installApprovedPidSymbols(target: go.Diagram | go.Palette, optio
       case 'Diaphragm': return new go.Size(52, 29);
       case 'Manual Valve': return new go.Size(40, 36);
       case 'Tester': return new go.Size(60, 45);
-      case 'Hydraulic Node / Junction': return new go.Size(36, 24);
       case 'Hydraulic Target / Sink': return new go.Size(48, 34);
-      case 'Flag': return new go.Size(38, 38);
-      case 'Boundary': return new go.Size(30, 50);
-      case 'Off-page Connector': return new go.Size(50, 34);
       case 'Function Point': return new go.Size(40, 40);
       case 'Filter': return new go.Size(42, 32);
       case 'FIP': return new go.Size(40, 45);
@@ -235,7 +232,7 @@ export function installApprovedPidSymbols(target: go.Diagram | go.Palette, optio
   };
 
   const addPictureSymbol = (spec: PictureSymbolSpec): void => {
-    const pictureSize = displaySizeFor(spec.category);
+    const pictureSize = (!palette && sharedSymbolSize(spec.source)) || displaySizeFor(spec.category);
     const panel = $(go.Panel, 'Spot', {
       name: 'SYMBOL_PANEL'
     });

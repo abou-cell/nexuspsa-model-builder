@@ -1,8 +1,9 @@
-import { Component, OnDestroy, inject } from '@angular/core';
+import { afterNextRender, Component, ElementRef, Injector, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IconComponent } from '../../icon';
+import { SymbolThumbnailComponent } from './symbol-thumbnail.component';
 import { CATALOG, DOMAIN_NAMES, Entry, getProfile, portsForClass, Profile } from './catalog';
 
 type Tab = 'General' | 'Symbol' | 'Ports' | 'Parameters' | 'Failure modes' | 'Rules' | 'Test' | 'Usage' | 'History';
@@ -14,11 +15,13 @@ const normalize = (s: string) => s.normalize('NFD').toLowerCase().replace(/[^a-z
 @Component({
   selector: 'app-knowledge',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IconComponent],
+  imports: [CommonModule, FormsModule, RouterLink, IconComponent, SymbolThumbnailComponent],
   templateUrl: './knowledge.component.html',
   styleUrl: './knowledge.component.scss'
 })
 export class KnowledgeComponent implements OnDestroy {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   readonly rulesPage = this.route.snapshot.data['workspace'] === 'rules';
@@ -54,9 +57,10 @@ export class KnowledgeComponent implements OnDestroy {
     this.missing = id && !chosen ? id : '';
     if (!this.list.some(row => row.entry === chosen)) this.resetFilters();
     const requested = map.get('domain');
-    if(!chosen && requested && this.domains.includes(requested))this.chooseDomain(requested);
+    if (requested && this.domains.includes(requested) && (!chosen || requested === chosen.domain)) this.domain = requested;
     this.open(chosen ?? (this.domain ? this.list[0]?.entry : undefined) ?? CATALOG.find(c => c.kbClass === (this.rulesPage ? 'IC.VOTING_LOGIC' : 'HYDRAULIC.MOTOR_PUMP')) ?? CATALOG[0]);
     this.showDetail = !!chosen;
+    this.revealSelection();
   });
 
   ngOnDestroy(): void { this.params.unsubscribe(); }
@@ -101,11 +105,30 @@ export class KnowledgeComponent implements OnDestroy {
   }
 
   resetFilters() { this.query = this.domain = this.family = this.filter = ''; }
-  chooseDomain(value: string) { this.resetFilters(); this.domain = value; this.showDetail = false; }
+  chooseDomain(value: string) {
+    this.resetFilters();
+    this.domain = value;
+    this.showDetail = false;
+    void this.router.navigate([], {
+      relativeTo: this.route, queryParamsHandling: 'merge',
+      queryParams: {classId: null, domain: value || null}
+    });
+  }
+
+  showList() {
+    this.showDetail = false;
+    this.revealSelection();
+  }
+
+  private revealSelection() {
+    afterNextRender(() => {
+      this.host.nativeElement.querySelector('.entries .entry.chosen')?.scrollIntoView({block:'nearest'});
+    }, {injector:this.injector});
+  }
 
   select(entry: Entry) {
-    if (entry === this.selected && !this.missing) { this.showDetail = true; return; }
-    void this.router.navigate([], {relativeTo:this.route, queryParams:{classId:entry.kbClass},queryParamsHandling:'merge'});
+    if (entry === this.selected && !this.missing && this.route.snapshot.queryParamMap.get('classId') === entry.kbClass) { this.showDetail = true; return; }
+    void this.router.navigate([], {relativeTo:this.route, queryParams:{classId:entry.kbClass, domain:this.domain || null},queryParamsHandling:'merge'});
   }
 
   private get key() { return 'nexus.kb.preview.' + this.selected.kbClass; }

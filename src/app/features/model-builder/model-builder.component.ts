@@ -13,6 +13,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import * as go from 'gojs';
 import { IconComponent } from '../../icon';
+import { SymbolThumbnailComponent } from '../knowledge/symbol-thumbnail.component';
 import {
   createModelBuilderDiagram,
   ModelDomain,
@@ -21,6 +22,7 @@ import {
   HydraulicSystemId
 } from '../../gojs/model-builder/model-builder-diagram';
 import { createIcDiagram, IcSystemId } from '../../gojs/model-builder/ic-diagram';
+import { diagramPadding } from '../../gojs/model-builder/diagram-style';
 import { logicPorts } from '../../gojs/model-builder/ic-symbols';
 import { attachTester } from '../../gojs/model-builder/pid-tester';
 import { CATALOG, DOMAIN_NAMES, Entry, getProfile, portsForClass } from '../knowledge/catalog';
@@ -38,11 +40,13 @@ const lastSystem = new Map<string, string>();
 @Component({
   selector: 'app-model-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IconComponent, LibraryComponent],
+  imports: [CommonModule, FormsModule, RouterLink, IconComponent, SymbolThumbnailComponent, LibraryComponent],
   templateUrl: './model-builder.component.html',
   styleUrl: './model-builder.component.scss'
 })
 export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('workspace', { static: true }) workspace!: ElementRef<HTMLDivElement>;
+  @ViewChild('zoomTools', { static: true }) zoomTools!: ElementRef<HTMLDivElement>;
   @ViewChild('canvas', { static: true }) canvas!: ElementRef<HTMLDivElement>;
   @ViewChild('file', { static: true }) file!: ElementRef<HTMLInputElement>;
   @ViewChild('newDialog', { static: true }) dialog!: ElementRef<HTMLDialogElement>;
@@ -70,9 +74,33 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   drawers: Drawer[] = ['Systems', 'Components', 'Connections', 'Diagnostics'];
   inspect = false;
   collapsed = false;
-  showLibrary = true;
+  private desktopLibrary = true;
+  private compactLibrary = false;
+  private workspaceWidth = window.innerWidth;
   width = 282;
-  height = 185;
+  private trayHeight?: number;
+  get height() {
+    return this.trayHeight ?? (window.innerHeight <= 740 ? 152 : 185);
+  }
+  set height(value: number) {
+    this.trayHeight = Math.min(window.innerHeight * 0.47, Math.max(116, value));
+  }
+  // A palette docked on desktop should not cover a drawing on a smaller screen.
+  get libraryOpen() {
+    return window.innerWidth > 1040 ? this.desktopLibrary : this.compactLibrary;
+  }
+  set libraryOpen(value: boolean) {
+    if (window.innerWidth > 1040) this.desktopLibrary = value;
+    else this.compactLibrary = value;
+  }
+  private get fitsBothPanels() {
+    const inspectorWidth = 328;
+    const minCanvasWidth = 700;
+    return this.workspaceWidth >= this.width + inspectorWidth + minCanvasWidth;
+  }
+  get showLibrary() {
+    return this.libraryOpen && (!this.inspect || this.fitsBothPanels);
+  }
   zoom = 100;
   grid = true;
   msg = '';
@@ -92,6 +120,8 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   private sub = new Subscription();
   private timer = 0;
   private observer?: ResizeObserver;
+  private fitted = false;
+  private fitFrame = 0;
   private resize?: { axis: 'x' | 'y'; value: number; start: number };
   private ready = false;
   private blocked = false;
@@ -104,7 +134,13 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   ) {}
 
   ngAfterViewInit() {
-    this.observer = new ResizeObserver(() => this.diagram?.requestUpdate());
+    const workspace = this.workspace.nativeElement;
+    this.observer = new ResizeObserver(() => {
+      this.workspaceWidth = workspace.clientWidth;
+      this.diagram?.requestUpdate();
+      this.cd.markForCheck();
+    });
+    this.observer.observe(workspace);
     this.observer.observe(this.canvas.nativeElement);
     this.sub.add(
       this.route.paramMap.subscribe((params) => {
@@ -115,7 +151,6 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
         }
         this.dispose();
         this.domain = domain as ModelDomain;
-        this.showLibrary = window.innerWidth > 1040;
         this.systems = SYSTEMS.filter((row) => row.domain === domain);
         for (const row of allDrawings().filter((d) => d.domain === domain)) {
           if (!this.systems.some((s) => s.id === row.systemId))
@@ -144,6 +179,9 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     if (!this.diagram) return;
     if (this.ready && !this.blocked) this.save();
     this.ready = false;
+    cancelAnimationFrame(this.fitFrame);
+    this.fitFrame = 0;
+    this.fitted = false;
     this.diagram.div = null;
     this.diagram = undefined;
   }
@@ -212,15 +250,34 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     d.animationManager.isEnabled = false;
     d.addDiagramListener('InitialLayoutCompleted', () => {
       if (d !== this.diagram) return;
-      if (drawing?.position && drawing.scale && !imported) {
+      if (drawing?.position && drawing.scale && !drawing.fitted && !imported) {
         d.scale = drawing.scale;
         d.position = go.Point.parse(drawing.position);
+        // Older local drawings only recorded scale and position. Recognize an
+        // already centered full view without resetting custom zoom or pan.
+        if (drawing.fitted == null && d.nodes.count) {
+          const view = d.viewportBounds;
+          const doc = d.documentBounds;
+          const ratio = Math.min(d.defaultScale / d.scale, view.width / doc.width, view.height / doc.height);
+          if (Math.abs(ratio - 1) < 0.01 && view.center.distanceSquaredPoint(doc.center) < 16) this.fit();
+        }
       } else if (d.nodes.count) this.fit();
       this.refresh();
     });
     d.addDiagramListener('ChangedSelection', () => this.syncSelection());
-    d.addDiagramListener('ViewportBoundsChanged', () => {
+    d.addDiagramListener('ViewportBoundsChanged', ({ subject }) => {
       if (d !== this.diagram) return;
+      // GoJS can clamp the scroll position while the panels are being resized.
+      // Refit once at the new size, leaving intentional zoom and pan untouched.
+      if (this.fitted) {
+        if (subject.scale !== d.scale) this.fitted = false;
+        else if (!subject.canvasSize.equals(subject.newCanvasSize) && !this.fitFrame) {
+          this.fitFrame = requestAnimationFrame(() => {
+            this.fitFrame = 0;
+            if (this.fitted) this.fit();
+          });
+        } else if (!this.fitFrame && !subject.position.equals(d.position)) this.fitted = false;
+      }
       this.zoom = Math.round(d.scale * 100);
       this.cd.markForCheck();
     });
@@ -364,7 +421,6 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   togglePanel(tab: Panel, force = false) {
     this.inspect = force || this.panel !== tab || !this.inspect;
     this.panel = tab;
-    if (this.inspect && innerWidth < 1390) this.showLibrary = false;
     const selected = this.node ?? this.wire;
     if (this.inspect && selected)
       requestAnimationFrame(() => {
@@ -372,8 +428,8 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
       });
   }
   toggleLibrary() {
-    this.showLibrary = !this.showLibrary;
-    if (this.showLibrary && innerWidth < 1390) this.inspect = false;
+    this.libraryOpen = !this.showLibrary;
+    if (this.libraryOpen && !this.fitsBothPanels) this.inspect = false;
   }
   tab(t: Drawer) {
     this.collapsed = this.drawer === t ? !this.collapsed : false;
@@ -393,16 +449,30 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   fit() {
     const d = this.diagram;
     if (!d || !d.nodes.count) return;
+    this.fitted = false;
     d.zoomToFit();
-    if (d.scale > 1.3) d.scale = 1.3;
     d.centerRect(d.documentBounds);
+
+    // Keep the normal scale unless the floating controls cover a component.
+    const tools = this.zoomTools.nativeElement;
+    const corner = d.transformViewToDoc(new go.Point(tools.offsetLeft - 8, tools.offsetTop - 8));
+    if (this.nodes.some(({ actualBounds: b }) => b.right > corner.x && b.bottom > corner.y)) {
+      const area = d.documentBounds.copy();
+      const available = tools.offsetTop - 8;
+      area.height -= diagramPadding;
+      d.scale = Math.min(d.scale, Math.max(d.minScale, available / area.height));
+      area.height += (this.canvas.nativeElement.clientHeight - available) / d.scale;
+      d.centerRect(area);
+    }
+    this.fitted = true;
   }
   toggleGrid() {
     this.grid = !this.grid;
     if (this.diagram) this.diagram.grid.visible = this.grid;
   }
-  scale(factor: number) {
-    if (this.diagram) this.diagram.scale *= factor;
+  scale(factor?: number) {
+    this.fitted = false;
+    if (this.diagram) this.diagram.scale = factor ? this.diagram.scale * factor : 1;
   }
   all() {
     this.diagram?.selectCollection(this.nodes);
@@ -441,7 +511,7 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     if (entry.reliabilityRole === 'TEST_LINK') return this.test();
     this.cancel();
     this.placing = entry;
-    if (window.innerWidth <= 890) this.showLibrary = false;
+    if (window.innerWidth <= 890) this.libraryOpen = false;
     this.msg = 'Place ' + entry.name + ' • Click the canvas or press Enter';
     if (this.diagram) this.diagram.defaultCursor = 'crosshair';
     this.canvas.nativeElement.focus();
@@ -604,7 +674,7 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     if (!this.resize) return;
     const { axis, value, start } = this.resize;
     if (axis === 'x') this.width = Math.min(410, Math.max(240, value + e.clientX - start));
-    else this.height = Math.min(innerHeight * 0.47, Math.max(116, value - e.clientY + start));
+    else this.height = value - e.clientY + start;
   }
   @HostListener('window:pointerup')
   @HostListener('window:pointercancel')
@@ -623,6 +693,7 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     if (!this.diagram || this.blocked) return;
     try {
       const data = snapshot(this.diagram, this.system);
+      data.fitted = this.fitted;
       localStorage.setItem(storageKey(this.domain, this.system.id), JSON.stringify(data));
       this.saveState = 'Saved locally';
       if (manual) this.message('Drawing saved in this browser.');

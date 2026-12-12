@@ -24,7 +24,7 @@
     <div class="tools">
       <label class="search"><nps-icon name="search"/><input type="search" aria-label="Search classes" placeholder="Search classes, IDs, modes…" [(ngModel)]="query"/></label>
       <div class="row">
-        <select class="compact" [(ngModel)]="domain" (ngModelChange)="family=''" aria-label="Domain">
+        <select class="compact" [ngModel]="domain" (ngModelChange)="chooseDomain($event)" aria-label="Domain">
           <option value="">All domains</option>
           @for(d of domains; track d) {<option [value]="d">{{names[d]}}</option>}
         </select>
@@ -47,10 +47,7 @@
       @for(row of list; track row.entry.kbClass) {
         @let e = row.entry;
         <button class="entry" [class.chosen]="e.kbClass===selected.kbClass" [attr.aria-pressed]="e.kbClass===selected.kbClass" (click)="select(e)">
-          <div class="thumb">
-            <img [src]="e.source" alt=""/>
-            @if(e.symbolCode) {<b>{{e.symbolCode}}</b>}
-          </div>
+          <nps-symbol-thumbnail [entry]="e" />
           <div class="summary">
             <strong>{{e.name}}</strong>
             <code>{{e.kbClass}}</code>
@@ -69,7 +66,7 @@
   </section>
 
   <section class="details">
-    <button class="back" (click)="showDetail=false"><nps-icon name="chevron-left"/> Class list</button>
+    <button class="back" (click)="showList()"><nps-icon name="chevron-left"/> Class list</button>
     @if (missing) {
       <div class="empty">Class {{missing}} not found. Select a class from the list.</div>
     } @else {
