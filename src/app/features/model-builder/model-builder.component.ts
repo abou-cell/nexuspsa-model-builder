@@ -59,6 +59,9 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   problems: Finding[] = [];
   checked = false;
   saveState = 'Local example';
+  changedElsewhere = false;
+  private savedDraft: string | null = null;
+  private unsavedEdits = false;
   selection = 0;
   node?: go.Node;
   wire?: go.Link;
@@ -158,6 +161,13 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
         }
         const id = this.route.snapshot.queryParamMap.get('system') || lastSystem.get(domain);
         this.open(this.systems.find((s) => s.id === id) ?? this.systems[0]);
+        // A reopened workspace can restore a non-default system from memory.
+        // Include it in the tab link so another browser page opens the same drawing.
+        if (this.system !== this.systems[0] && !this.route.snapshot.queryParamMap.has('system')) {
+          void this.router.navigate([], {
+            relativeTo: this.route, queryParams: { system: this.system.id }, queryParamsHandling: 'merge', replaceUrl: true
+          });
+        }
       })
     );
     this.sub.add(
@@ -177,7 +187,7 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   }
   private dispose() {
     if (!this.diagram) return;
-    if (this.ready && !this.blocked) this.save();
+    if (this.ready && !this.blocked) this.save('view');
     this.ready = false;
     cancelAnimationFrame(this.fitFrame);
     this.fitFrame = 0;
@@ -204,6 +214,9 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     this.cancel();
     this.notice = '';
     this.blocked = false;
+    this.changedElsewhere = false;
+    this.unsavedEdits = false;
+    this.savedDraft = null;
     this.checked = false;
     this.inspect = false;
     this.panel = 'Properties';
@@ -224,7 +237,10 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     let drawing = imported;
     try {
       const raw = localStorage.getItem(storageKey(this.domain, row.id));
-      if (raw && !drawing) drawing = parseDrawing(raw, this.domain);
+      if (raw && !drawing) {
+        drawing = parseDrawing(raw, this.domain);
+        this.savedDraft = raw;
+      }
     } catch {
       this.blocked = true;
       this.message('Cannot open this local draft. Saving disabled to protect the original. Export a copy.');
@@ -317,7 +333,7 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
     }
     this.ready = true;
     this.refresh();
-    if (imported || !builtIn) this.save();
+    if (imported || (!builtIn && !drawing)) this.save();
     this.cd.markForCheck();
   }
   refresh() {
@@ -689,14 +705,57 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
       this.insert(this.placing, this.diagram.viewportBounds.center);
     }
   }
-  save(manual = false) {
+  // Compare the drawing itself. Another tab may have only changed zoom or pan.
+  private checkDraft(current: string | null): boolean {
+    if (current === this.savedDraft) return true;
+    if (current && this.diagram) {
+      try {
+        const content = ({ version, domain, systemId, description, nodes, links }: Drawing) =>
+          JSON.stringify([version, domain, systemId, description, nodes, links]);
+        const previous = this.savedDraft ? JSON.parse(this.savedDraft) : snapshot(this.diagram, this.system);
+        if (content(JSON.parse(current)) === content(previous)) {
+          this.savedDraft = current;
+          return true;
+        }
+      } catch {
+        // A corrupt or incomplete external draft must not be overwritten.
+      }
+    }
+    this.changedElsewhere = true;
+    this.saveState = 'Saving paused';
+    this.cd.markForCheck();
+    return false;
+  }
+  @HostListener('window:storage', ['$event'])
+  onStorage(e: StorageEvent) {
+    if (!this.ready || this.blocked || e.storageArea !== localStorage) return;
+    const key = storageKey(this.domain, this.system.id);
+    if (e.key === key || e.key === null) this.checkDraft(localStorage.getItem(key));
+  }
+  reloadDrawing() {
+    if (this.unsavedEdits && !window.confirm('Discard the edits in this tab and reload the saved drawing?')) return;
+    this.blocked = true; // Skip the outgoing view save when replacing an older drawing.
+    this.open(this.system);
+  }
+  save(reason: 'edit' | 'manual' | 'view' = 'edit') {
     if (!this.diagram || this.blocked) return;
+    if (reason === 'edit') this.unsavedEdits = true;
     try {
-      const data = snapshot(this.diagram, this.system);
+      const key = storageKey(this.domain, this.system.id);
+      // Storage events may be queued when switching workspaces. Recheck before writing.
+      const current = localStorage.getItem(key);
+      if (!this.checkDraft(current)) return;
+      const data: Drawing = reason === 'view' && current && !this.unsavedEdits
+        ? { ...JSON.parse(current), scale: this.diagram.scale, position: go.Point.stringify(this.diagram.position) }
+        : snapshot(this.diagram, this.system);
       data.fitted = this.fitted;
-      localStorage.setItem(storageKey(this.domain, this.system.id), JSON.stringify(data));
+      const raw = JSON.stringify(data);
+      localStorage.setItem(key, raw);
+      this.savedDraft = raw;
+      this.changedElsewhere = false;
+      this.unsavedEdits = false;
       this.saveState = 'Saved locally';
-      if (manual) this.message('Drawing saved in this browser.');
+      if (reason === 'manual') this.message('Drawing saved in this browser.');
     } catch {
       this.saveState = 'Unsaved';
       this.message('Cannot save in this browser. Export a copy.');
@@ -706,9 +765,13 @@ export class ModelBuilderComponent implements AfterViewInit, OnDestroy {
   @HostListener('window:nexus-command', ['$event'])
   command(e: Event) {
     const action = (e as CustomEvent).detail;
-    if (action === 'save') this.save(true);
+    if (action === 'save') this.save('manual');
+    if (action === 'save-view') this.save('view');
     if (action === 'import') this.file.nativeElement.click();
-    if (action === 'export' && this.diagram) {
+    if (action === 'export') this.exportCopy();
+  }
+  exportCopy() {
+    if (this.diagram) {
       const blob = new Blob([JSON.stringify(snapshot(this.diagram, this.system), null, 2)], {
         type: 'application/json'
       });

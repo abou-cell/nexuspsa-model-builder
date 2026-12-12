@@ -1,5 +1,11 @@
 <div class="app-shell" [class.compact]="compact">
   <header class="global-topbar">
+    @if (dragging(); as tab) {
+      <div class="tab-drop" (dragover)="allowTabDrop($event)" (drop)="dropTab($event)">
+        <nps-icon name="external" [size]="18" />
+        <span>Drop to open <strong>{{ tab.label }}</strong> in a new browser tab</span>
+      </div>
+    }
     <a class="brand" routerLink="/model-builder/hydraulic">
       <svg width="32" height="32" fill="none" viewBox="0 0 32 32" aria-hidden="true">
         <defs><linearGradient id="brand-blue" x1="0" x2="1" y1="0" y2="1">
@@ -62,9 +68,18 @@
   <nav class="tabs-bar" aria-label="Open workspaces">
     <div class="workspace-tabs" #tabs>
       @for (tab of openTabs(); track tab.route) {
-        <div class="workspace-tab" [class.active]="tab.route === activeRoute()">
-          <a [routerLink]="tab.url" [attr.aria-current]="tab.route === activeRoute() ? 'page' : null">
+        <div class="workspace-tab" [class.active]="tab.route === activeRoute()" [class.dragging]="dragging() === tab">
+          <a class="tab-label" [href]="tab.href" [attr.aria-current]="tab.route === activeRoute() ? 'page' : null"
+             draggable="true" [title]="'Drag ' + tab.label + ' to the top bar or your browser’s tab strip'"
+             (dragstart)="startTabDrag($event, tab)" (dragend)="dragging.set(null)"
+             (click)="selectTab($event, tab)"
+             (auxclick)="$event.button === 1 && saveTabView(tab)">
             <nps-icon [name]="tab.icon"/>{{ tab.label }}
+          </a>
+          <a class="tab-open" [href]="tab.href" target="_blank" rel="noopener" draggable="false"
+             [attr.aria-label]="'Open ' + tab.label + ' in a new browser tab'" title="Open in a new browser tab"
+             (click)="saveTabView(tab)">
+            <nps-icon name="external" [size]="14"/>
           </a>
           @if (openTabs().length > 1) {
             <button type="button" class="tab-close" [attr.aria-label]="'Close ' + tab.label" (click)="closeTab(tab)">
@@ -78,6 +93,16 @@
       <nps-icon name="plus"/>
     </button>
   </nav>
+
+  @if (blockedTab(); as tab) {
+    <div class="tab-retry" role="status">
+      <span>New tab blocked.</span>
+      <a [href]="tab.href" target="_blank" rel="noopener" (click)="blockedTab.set(null)">
+        Open {{ tab.label }} <nps-icon name="external" [size]="14"/>
+      </a>
+      <button type="button" aria-label="Dismiss" (click)="blockedTab.set(null)"><nps-icon name="close"/></button>
+    </div>
+  }
 
   <main class="content">
     <router-outlet></router-outlet>

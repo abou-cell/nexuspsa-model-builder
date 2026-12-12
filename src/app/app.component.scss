@@ -11,6 +11,7 @@ a,button {display:inline-flex; align-items:center; gap:7px; color:inherit; font:
 button {border:none; background:none}
 a:focus-visible,button:focus-visible {outline:2px solid #60a5fa; outline-offset:-2px}
 .global-topbar {
+  position:relative;
   grid-column:1/-1;
   background:var(--nps-topbar); color:white;
   display:flex; align-items:center; gap:18px; padding:0 16px;
@@ -70,9 +71,33 @@ a:focus-visible,button:focus-visible {outline:2px solid #60a5fa; outline-offset:
 .workspace-tab {
   display:flex; align-items:center; gap:1px; border-radius:6px; color:#51647b;
   min-height:28px; border:1px solid transparent;
-  a {padding:0 10px; height:28px; font-weight:600}
+  .tab-label {padding:0 6px 0 10px; height:28px; font-weight:600; cursor:grab; user-select:none}
+  .tab-label:active {cursor:grabbing}
+  .tab-open {width:23px; height:24px; justify-content:center; border-radius:5px}
+  .tab-open:last-child {margin-right:3px}
+  .tab-open:hover {background:#dce7f3; color:#12314d}
   &:hover {color:#173451; background:#f7faff}
   &.active {background:white; border-color:#d5e1ef; box-shadow:0 1px 2px #0926430c; color:#1e50cb}
+  &.dragging {background:#dbeafe; border-color:#7ba7ef}
+}
+@media (hover:hover) {
+  .workspace-tab:not(.active,:hover,:focus-within) .tab-open {opacity:.65}
+}
+.tab-drop {
+  position:absolute; inset:0; z-index:10; background:#123660;
+  display:flex; align-items:center; justify-content:center; gap:10px;
+  outline:1px dashed #85baff; outline-offset:-6px; padding:0 14px; text-align:center;
+  color:#e4f0ff; font-size:13px;
+  strong {color:white}
+  &:hover {background:#164993; outline-color:white}
+  > * {pointer-events:none}
+}
+.tab-retry {
+  position:absolute; z-index:20; top:98px; left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:9px; padding:8px 12px; border-radius:8px;
+  background:#102945; color:white; box-shadow:0 4px 16px #081d3833;
+  a {text-decoration:underline; font-weight:600}
+  button {padding:3px}
 }
 .new-tab,.tab-close {flex:none; justify-content:center; width:26px; height:26px; color:#58718d; border-radius:5px}
 .tab-close {margin-right:1px}

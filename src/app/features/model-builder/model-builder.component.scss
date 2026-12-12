@@ -12,6 +12,21 @@
   background: #fff;
   --line: #d9e3ee;
 }
+.desk:has(.conflict) {
+  grid-template-rows: 48px auto minmax(0, 1fr) 28px;
+}
+.conflict {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 12px;
+  color: #85400d;
+  background: #fffbeb;
+  border-bottom: 1px solid #fcd993;
+}
+.conflict span { flex: 1 1 250px; overflow-wrap: anywhere; }
+.conflict button { border-color: #e6ba71; background: white; }
 button,
 select,
 input {
