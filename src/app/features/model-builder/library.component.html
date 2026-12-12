@@ -1,0 +1,94 @@
+<header>
+  <div class="heading">
+    <strong>Component library</strong>
+    <span class="count" aria-live="polite">{{ count }}</span>
+    <a class="action browse" routerLink="/knowledge-base" [queryParams]="{domain}"
+       aria-label="Browse component classes" title="Browse component classes"><nps-icon name="classes" /></a>
+  </div>
+  <div class="tools">
+    <label class="search">
+      <nps-icon name="search" [size]="15" />
+      <input #search type="search" [value]="query" [placeholder]="'Search ' + domains[domain] + '…'"
+             aria-label="Search components" (input)="filter(search.value)" />
+    </label>
+    <label class="filter action" [class.active]="role" [title]="role || 'Filter by role'">
+      <nps-icon name="filter" [size]="15" />
+      <select #rolePicker aria-label="Filter by role" [value]="role" (change)="role = rolePicker.value; refresh()">
+        <option value="">All roles</option>
+        @for (option of roles; track option) { <option [value]="option">{{ option }}</option> }
+      </select>
+    </label>
+  </div>
+  @if (role) {
+    <button class="role" (click)="role = ''; refresh()" title="Clear role filter">
+      {{ role }} <nps-icon name="close" [size]="12" />
+    </button>
+  }
+  <div class="views" role="group" aria-label="Library view">
+    @for (item of views; track item) {
+      <button type="button" [attr.aria-pressed]="view === item" (click)="view = item; refresh()">
+        @if (item !== 'All') { <nps-icon [name]="item === 'Recent' ? 'clock' : 'star'" [size]="13" /> }
+        {{ item }}
+      </button>
+    }
+  </div>
+</header>
+@if (domain === 'hydraulic' && view === 'All' && !query && !role) {
+  <div class="quick" role="group" aria-label="P&amp;ID tools">
+    @for (item of shortcuts; track item.id) {
+      <button type="button" (click)="pick(item.entry)" [title]="labels[item.id]" [attr.aria-label]="'Choose ' + item.name">
+        <nps-icon [name]="item.icon" [size]="14" />{{ item.name }}
+      </button>
+    }
+  </div>
+}
+<div class="list" aria-label="Component families" role="region">
+  @for (group of sections; track group.name) {
+    <section>
+      <button type="button" class="family" (click)="toggle(group.name)" [attr.aria-expanded]="!folded.has(group.name)">
+        <nps-icon [name]="folded.has(group.name) ? 'chevron-right' : 'chevron-down'" [size]="14" />
+        <span>{{ group.name }}</span><small>{{ group.entries.length }}</small>
+      </button>
+      @if (!folded.has(group.name)) {
+        @for (entry of group.entries; track entry.kbClass) {
+          <div class="row">
+            <button type="button" class="item" [class.connection]="isTool(entry)" [attr.draggable]="!isTool(entry)"
+                    [attr.aria-label]="entry.name" [attr.data-class-id]="entry.kbClass" [title]="details.get(entry.kbClass) || ''"
+                    (dragstart)="startDrag($event,entry)" (dragend)="endDrag($event,entry)" (click)="pick(entry)">
+              <span class="thumb">
+                <img [src]="entry.source" alt="" draggable="false" width="44" height="36"/>
+                @if (entry.source.includes('instrument-bubble')) { <b>{{ entry.symbolCode }}</b> }
+              </span>
+              <span class="copy">
+                <strong>{{ entry.name }}</strong>
+                <small>{{ labels[entry.kbClass] || entry.rating || entry.description }}</small>
+              </span>
+            </button>
+            <div class="row-actions">
+              <button type="button" class="action favorite" [class.pinned]="favorites.has(entry.kbClass)"
+                      [attr.aria-label]="'Favorite ' + entry.name" [attr.aria-pressed]="favorites.has(entry.kbClass)"
+                      [title]="favorites.has(entry.kbClass) ? 'Remove from Favorites' : 'Add to Favorites'" (click)="favorite(entry)">
+                <nps-icon name="star" [size]="14" />
+              </button>
+              <a class="action" routerLink="/knowledge-base" [queryParams]="{classId:entry.kbClass}"
+                 [title]="'Open ' + entry.kbClass" [attr.aria-label]="'Open class ' + entry.kbClass">
+                <nps-icon name="external" [size]="13" />
+              </a>
+            </div>
+          </div>
+        }
+      }
+    </section>
+  } @empty {
+    <div class="empty">
+      @if (query || role) {
+        No components match these filters.
+        <button type="button" (click)="reset()">Clear filters</button>
+      } @else {
+        {{ view === 'Favorites' ? 'Use the star beside a component to save it here.' : 'Recently selected components will appear here.' }}
+        <button type="button" (click)="reset()">Show all components</button>
+      }
+    </div>
+  }
+</div>
+<footer>Drag to the canvas or click to place</footer>

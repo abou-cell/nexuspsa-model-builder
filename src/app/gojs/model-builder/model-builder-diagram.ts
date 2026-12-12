@@ -2,6 +2,7 @@ import * as go from 'gojs';
 import { installHydraulicPidTemplates } from './hydraulic-pid-symbols';
 import { installValidatedHydraulicTemplates } from './validated-hydraulic-symbols';
 import { installApprovedPidSymbols } from './approved-pid-symbols';
+import { installPidTester, testColor } from './pid-tester';
 import { installElectricalSymbols } from './electrical-symbols';
 import { installHvacSymbols } from './hvac-symbols';
 
@@ -14,7 +15,11 @@ interface DomainNode {
   key: number;
   name: string;
   type: string;
-  loc: string;
+  loc?: string;
+  fraction?: number;
+  reliabilityRole?: string;
+  testCriterion?: string;
+  kbClass?: string;
   angle?: number;
 }
 
@@ -23,6 +28,9 @@ interface DomainLink {
   to: number;
   fromPort?: string;
   toPort?: string;
+  labelKeys?: number[];
+  pidClass?: string;
+  relation?: string;
 }
 
 interface DomainSample {
@@ -31,61 +39,60 @@ interface DomainSample {
   accent: string;
 }
 
+function pipe(from: number, to: number, toPort = 'IN'): DomainLink {
+  return { from, to, fromPort: 'OUT', toPort, pidClass: 'pipe', relation: 'PROCESS' };
+}
+
+// The complete examples belong here. Never infer a fixture from component
+// names or rewrite user data when InitialLayoutCompleted fires after restore.
 const hydraulicSamples: Record<HydraulicSystemId, DomainSample> = {
   PTR: {
     accent: '#1d4ed8',
     nodes: [
-      { key: 1, name: 'PTR001PO', type: 'Motor Pump', loc: '150 145' },
-      { key: 2, name: 'PTR003VB', type: 'Check Valve', loc: '275 145' },
-      { key: 3, name: 'PTR004VB', type: 'Motorized Valve', loc: '395 145' },
-      { key: 4, name: 'PTR006EX', type: 'Reheater', loc: '545 145' },
-      { key: 5, name: 'SFP', type: 'Reservoir', loc: '150 300' },
-      { key: 6, name: 'PTR-FIP', type: 'FIP', loc: '395 270' }
+      { key: 5, name: 'SFP', type: 'Reservoir', loc: '80 230' },
+      { key: 8, name: 'PTR002VB', type: 'Manual Valve', loc: '190 230' },
+      { key: 1, name: 'PTR001PO', type: 'Motor Pump', loc: '320 230' },
+      { key: 2, name: 'PTR003VB', type: 'Check Valve', loc: '450 230' },
+      { key: 3, name: 'PTR004VB', type: 'Motorized Valve', loc: '550 230' },
+      { key: 4, name: 'PTR006EX', type: 'Reheater', loc: '690 230' },
+      { key: 7, name: 'SFP-RETURN', type: 'Transfer', loc: '870 230' },
+      { key: 6, name: 'PTR-FIP', type: 'FIP', loc: '590 100' },
+      { key: 9, name: 'PTR-FLOW', type: 'Tester', loc: '795 100',
+        kbClass: 'HYDRAULIC.TESTER', reliabilityRole: 'TESTER', testCriterion: 'FLOW_AVAILABLE' },
+      { key: 10, name: 'Test tap', type: 'Test Tap', fraction: 0.5 }
     ],
     links: [
-      { from: 5, to: 1, fromPort: 'OUT', toPort: 'IN' },
-      { from: 1, to: 2, fromPort: 'OUT', toPort: 'IN' },
-      { from: 2, to: 3, fromPort: 'OUT', toPort: 'IN' },
-      { from: 3, to: 4, fromPort: 'OUT', toPort: 'IN' }
+      pipe(5, 8), pipe(8, 1), pipe(1, 2), pipe(2, 3), pipe(3, 4),
+      { ...pipe(4, 7, 'BND'), labelKeys: [10] },
+      { from: 3, to: 6, fromPort: 'OUT', toPort: 'PROC', pidClass: 'instrument', relation: 'SUPPORT' },
+      { from: 10, to: 9, fromPort: 'TAP', toPort: 'TEST', pidClass: 'test', relation: 'TEST' }
     ]
   },
   RRI: {
     accent: '#1d4ed8',
     nodes: [
-      { key: 1, name: 'RRI009VB', type: 'Manual Valve', loc: '105 150' },
-      { key: 2, name: 'RRI001PO', type: 'Motor Pump', loc: '230 150' },
-      { key: 3, name: 'RRI010VB', type: 'Motorized Valve', loc: '355 150' },
-      { key: 4, name: 'RRI001EX', type: 'Reheater', loc: '505 150' },
-      { key: 5, name: 'RRI-SOURCE', type: 'Tank', loc: '105 300' },
-      { key: 6, name: 'PTR', type: 'Transfer', loc: '635 300' },
-      { key: 7, name: 'RRI-KD', type: 'KD', loc: '355 275' }
+      { key: 5, name: 'RRI-SOURCE', type: 'Tank', loc: '80 210' },
+      { key: 1, name: 'RRI009VB', type: 'Manual Valve', loc: '190 210' },
+      { key: 2, name: 'RRI001PO', type: 'Motor Pump', loc: '320 210' },
+      { key: 7, name: 'RRI-KD', type: 'KD', loc: '450 210' },
+      { key: 3, name: 'RRI010VB', type: 'Motorized Valve', loc: '550 210' },
+      { key: 4, name: 'RRI001EX', type: 'Reheater', loc: '700 210' },
+      { key: 6, name: 'PTR', type: 'Transfer', loc: '840 210' }
     ],
-    links: [
-      { from: 5, to: 1, fromPort: 'OUT', toPort: 'IN' },
-      { from: 1, to: 2, fromPort: 'OUT', toPort: 'IN' },
-      { from: 2, to: 3, fromPort: 'OUT', toPort: 'IN' },
-      { from: 3, to: 4, fromPort: 'OUT', toPort: 'IN' },
-      { from: 4, to: 6, fromPort: 'OUT', toPort: 'BND' }
-    ]
+    links: [pipe(5, 1), pipe(1, 2), pipe(2, 7), pipe(7, 3), pipe(3, 4), pipe(4, 6, 'BND')]
   },
   SEC: {
     accent: '#1d4ed8',
     nodes: [
-      { key: 1, name: 'SEC001PO', type: 'Motor Pump', loc: '145 150' },
-      { key: 2, name: 'SEC003VB', type: 'Check Valve', loc: '265 150' },
-      { key: 3, name: 'SEC005VB', type: 'Motorized Valve', loc: '385 150' },
-      { key: 4, name: 'SEC001EX', type: 'Reheater', loc: '535 150' },
-      { key: 5, name: 'ULTIMATE-HS', type: 'Reservoir', loc: '145 305' },
-      { key: 6, name: 'RRI', type: 'Transfer', loc: '650 305' },
-      { key: 7, name: 'SEC-FLT', type: 'Filter', loc: '385 290' }
+      { key: 5, name: 'ULTIMATE-HS', type: 'Reservoir', loc: '80 210' },
+      { key: 1, name: 'SEC001PO', type: 'Motor Pump', loc: '220 210' },
+      { key: 2, name: 'SEC003VB', type: 'Check Valve', loc: '360 210' },
+      { key: 3, name: 'SEC005VB', type: 'Motorized Valve', loc: '470 210' },
+      { key: 7, name: 'SEC-FLT', type: 'Filter', loc: '580 210' },
+      { key: 4, name: 'SEC001EX', type: 'Reheater', loc: '720 210' },
+      { key: 6, name: 'RRI', type: 'Transfer', loc: '860 210' }
     ],
-    links: [
-      { from: 5, to: 1, fromPort: 'OUT', toPort: 'IN' },
-      { from: 1, to: 2, fromPort: 'OUT', toPort: 'IN' },
-      { from: 2, to: 3, fromPort: 'OUT', toPort: 'IN' },
-      { from: 3, to: 4, fromPort: 'OUT', toPort: 'IN' },
-      { from: 4, to: 6, fromPort: 'OUT', toPort: 'BND' }
-    ]
+    links: [pipe(5, 1), pipe(1, 2), pipe(2, 3), pipe(3, 7), pipe(7, 4), pipe(4, 6, 'BND')]
   }
 };
 
@@ -105,7 +112,7 @@ const electricalSamples: Record<ElectricalSystemId, DomainSample> = {
       { from: 2, to: 3, fromPort: 'OUT', toPort: 'IN' },
       { from: 3, to: 4, fromPort: 'OUT', toPort: 'IN' },
       { from: 4, to: 5, fromPort: 'OUT', toPort: 'IN' },
-      { from: 6, to: 5, fromPort: 'OUT', toPort: 'IN' }
+      { from: 6, to: 5, fromPort: 'OUT', toPort: 'IN_2' }
     ]
   },
   'ELEC-LV': {
@@ -124,7 +131,7 @@ const electricalSamples: Record<ElectricalSystemId, DomainSample> = {
       { from: 2, to: 3, fromPort: 'OUT', toPort: 'IN' },
       { from: 3, to: 4, fromPort: 'OUT', toPort: 'IN' },
       { from: 4, to: 5, fromPort: 'OUT', toPort: 'IN' },
-      { from: 6, to: 5, fromPort: 'OUT', toPort: 'IN' },
+      { from: 6, to: 5, fromPort: 'OUT', toPort: 'IN_2' },
       { from: 4, to: 7, fromPort: 'FEEDER_A', toPort: 'IN' }
     ]
   },
@@ -143,7 +150,7 @@ const electricalSamples: Record<ElectricalSystemId, DomainSample> = {
     links: [
       { from: 1, to: 2, fromPort: 'OUT', toPort: 'IN' },
       { from: 2, to: 4, fromPort: 'OUT', toPort: 'IN' },
-      { from: 3, to: 4, fromPort: 'DC_OUT', toPort: 'IN' },
+      { from: 3, to: 4, fromPort: 'DC_OUT', toPort: 'IN_2' },
       { from: 4, to: 5, fromPort: 'FEEDER_A', toPort: 'IN' },
       { from: 4, to: 6, fromPort: 'FEEDER_B', toPort: 'IN' },
       { from: 6, to: 7, fromPort: 'OUT', toPort: 'IN' },
@@ -249,13 +256,15 @@ export function createModelBuilderDiagram(
 
   const diagram = $(go.Diagram, host, {
     'undoManager.isEnabled': true,
+    layout: $(go.Layout, { isInitial: false, isOngoing: false }),
     allowDrop: true,
     allowSelect: true,
     allowZoom: true,
     maxSelectionCount: Infinity,
     minScale: 0.25,
     maxScale: 4,
-    initialScale: 1,
+    initialAutoScale: go.AutoScale.Uniform,
+    initialContentAlignment: go.Spot.Center,
     padding: 34,
     grid: $(go.Panel, 'Grid',
       { gridCellSize: new go.Size(10, 10), visible: true },
@@ -285,6 +294,7 @@ export function createModelBuilderDiagram(
     installHydraulicPidTemplates(diagram, { accent: sample.accent });
     installValidatedHydraulicTemplates(diagram, { accent: sample.accent });
     installApprovedPidSymbols(diagram);
+    installPidTester(diagram);
   } else if (domain === 'electrical') {
     installElectricalSymbols(diagram);
   } else if (domain === 'hvac') {
@@ -328,8 +338,12 @@ export function createModelBuilderDiagram(
   const engineeringLine = domain === 'hydraulic' || domain === 'electrical' || domain === 'hvac';
   const linkStroke = domain === 'hvac' ? '#0891b2' : '#1647ff';
   const baseLinkWidth = domain === 'hydraulic' ? 2.2 : engineeringLine ? 1.7 : 1.6;
+  const isTest = (data: go.ObjectData) => data['pidClass'] === 'test' || data['relation'] === 'TEST';
+  const isInstrument = (data: go.ObjectData) => data['pidClass'] === 'instrument' || data['relation'] === 'SUPPORT';
+  const strokeFor = (data: go.ObjectData) => isTest(data) ? testColor
+    : isInstrument(data) ? '#7c3aed' : engineeringLine ? linkStroke : '#64748b';
   const linkBaseWidth = (link: go.Link): number =>
-    domain === 'hydraulic' && link.data?.pidClass === 'instrument' ? 1.35 : baseLinkWidth;
+    isTest(link.data) ? 2 : isInstrument(link.data) ? 1.6 : baseLinkWidth;
   const setLinkWidth = (link: go.Link, width: number): void => {
     const line = link.findObject('LINK_LINE') as go.Shape | null;
     if (line) line.strokeWidth = width;
@@ -337,8 +351,9 @@ export function createModelBuilderDiagram(
 
   diagram.linkTemplate = $(go.Link,
     {
-      routing: go.Routing.Orthogonal,
-      corner: engineeringLine ? 0 : 4,
+      routing: go.Routing.AvoidsNodes,
+      curve: go.Curve.JumpGap,
+      corner: engineeringLine ? 2 : 4,
       relinkableFrom: true,
       relinkableTo: true,
       reshapable: true,
@@ -358,6 +373,11 @@ export function createModelBuilderDiagram(
         setLinkWidth(link, linkBaseWidth(link) + (link.isSelected ? 1.2 : 0));
       }
     },
+    // Test connections can only be moved through the attachment action.
+    new go.Binding('adjusting', '', data => isTest(data) ? go.LinkAdjusting.None : go.LinkAdjusting.End),
+    new go.Binding('relinkableFrom', '', data => !isTest(data)),
+    new go.Binding('relinkableTo', '', data => !isTest(data)),
+    new go.Binding('points', 'points').makeTwoWay(),
     $(go.Shape, {
       name: 'LINK_HIT',
       isPanelMain: true,
@@ -370,14 +390,10 @@ export function createModelBuilderDiagram(
         stroke: engineeringLine ? linkStroke : '#64748b',
         strokeWidth: baseLinkWidth
       },
-      new go.Binding('stroke', 'pidClass', pidClass =>
-        domain === 'hydraulic' && pidClass === 'instrument'
-          ? '#7c3aed'
-          : engineeringLine ? linkStroke : '#64748b'
-      ),
-      new go.Binding('strokeDashArray', 'pidClass', pidClass =>
-        domain === 'hydraulic' && pidClass === 'instrument' ? [5, 3] : null
-      )
+      new go.Binding('stroke', '', strokeFor),
+      new go.Binding('strokeWidth', '', data => isTest(data) ? 2 : isInstrument(data) ? 1.6 : baseLinkWidth),
+      new go.Binding('strokeDashArray', '', data =>
+        isTest(data) ? [7, 4] : isInstrument(data) ? [4, 3] : null)
     ),
     $(go.Shape, {
       name: 'LINK_ARROW',
@@ -390,10 +406,11 @@ export function createModelBuilderDiagram(
 
   const nodeData = sample.nodes.map(node => engineeringLine
     ? { ...node, category: node.type, angle: node.angle ?? 0 }
-    : node
+    : { ...node }
   );
 
-  const model = new go.GraphLinksModel(nodeData, sample.links);
+  const model = new go.GraphLinksModel(nodeData, structuredClone(sample.links));
+  if (domain === 'hydraulic') model.linkLabelKeysProperty = 'labelKeys';
   model.linkFromPortIdProperty = 'fromPort';
   model.linkToPortIdProperty = 'toPort';
   diagram.model = model;

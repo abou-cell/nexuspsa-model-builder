@@ -18,7 +18,7 @@ interface PaletteNodeData {
  * The visual metrics intentionally match Electrical / HVAC / I&C palettes:
  * fixed GoJS picture boxes, one stable column and no horizontal scrolling.
  */
-const ITEMS: PaletteNodeData[] = [
+export const ITEMS: PaletteNodeData[] = [
   { key: 'tpl-motor-pump', name: 'NEW-PO', type: 'Motor Pump', category: 'Motor Pump', kbClass: 'HYDRAULIC.MOTOR_PUMP', groupLabel: 'Equipment', description: 'Motor-driven hydraulic pump', source: './pid/motor-pump.svg' },
   { key: 'tpl-reheater', name: 'NEW-RH', type: 'Reheater', category: 'Reheater', kbClass: 'HYDRAULIC.REHEATER', groupLabel: 'Equipment', description: 'Process fluid heating / reheating equipment', source: './pid/reheater.svg' },
   { key: 'tpl-reservoir', name: 'NEW-RES', type: 'Reservoir', category: 'Reservoir', kbClass: 'HYDRAULIC.RESERVOIR', groupLabel: 'Equipment', description: 'Open reservoir or water storage basin', source: './pid/reservoir.svg' },
